@@ -29,6 +29,12 @@ Successful query output is one JSON object on stdout: `schema_version: 1`, `kind
 | `1` | Profile, query, or output failure (including a missing session, mismatched schema, or unreadable database). |
 | `2` | Command usage error, such as a missing option, unknown flag, or invalid limit. |
 
+## Quarantine summary
+
+`exor quarantine-summary --db PATH` reports the number of saved quarantine
+records in each recorded status. It does not open manifests, expose file paths,
+move files, or check whether saved files are still physically present.
+
 ## Live-system commands
 
 These read the computer, not the profile, so they take no `--db`. They refuse to run with administrator rights (exit `1`), like the desktop. `programs`, `leftovers` and `env` need Windows. Each prints one JSON object with `schema_version: 1` and a `kind`, and lists its results in `rows`.

@@ -1327,6 +1327,15 @@ impl Store {
             .optional()?)
     }
 
+    /// Counts by saved status without reading paths or manifests.
+    pub fn quarantine_counts(&self) -> Result<Vec<(String, i64)>> {
+        let mut statement = self.conn.prepare(
+            "SELECT status, COUNT(*) FROM quarantine_manifests GROUP BY status ORDER BY status",
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// All quarantine records, newest first.
     pub fn quarantines(&self) -> Result<Vec<QuarantineRecord>> {
         let mut st = self.conn.prepare(
