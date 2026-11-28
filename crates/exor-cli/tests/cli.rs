@@ -39,6 +39,40 @@ fn fails(output: Output, status: i32, reason: &str) {
 }
 
 #[test]
+fn quarantine_summary_only_returns_status_and_count() {
+    use exor_storage::{QuarantineRecord, QuarantineStatus};
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("exor.db");
+    let writer = Store::open(&db).unwrap();
+    for (id, status) in [
+        ("a", QuarantineStatus::Quarantined),
+        ("b", QuarantineStatus::Restored),
+        ("c", QuarantineStatus::Quarantined),
+    ] {
+        writer
+            .record_quarantine(&QuarantineRecord {
+                quarantine_id: id.into(),
+                rule_id: None,
+                session_id: None,
+                status,
+                manifest_path: "private-path".into(),
+                manifest_json: "{}".into(),
+            })
+            .unwrap();
+    }
+    let result = json(exor("quarantine-summary", &db, &[]));
+    assert_eq!(result["kind"], "quarantine_summary");
+    assert_eq!(
+        result["rows"],
+        serde_json::json!([
+            {"status":"quarantined","count":2},{"status":"restored","count":1}
+        ])
+    );
+    assert!(!result.to_string().contains("private-path"));
+    assert_eq!(writer.quarantines().unwrap().len(), 3);
+}
+
+#[test]
 fn archive_reads_the_existing_profile_and_preserves_comparison_states() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("test profile Ω.db");
@@ -199,7 +233,7 @@ fn bad_arguments_and_missing_profiles_do_not_create_a_database() {
     fails(
         exor("uninstall", &db, &[]),
         2,
-        "expected archive, history, programs, leftovers, snapshot, diff or env",
+        "expected archive, history, quarantine-summary, programs, leftovers, snapshot, diff or env",
     );
     let help = Command::new(env!("CARGO_BIN_EXE_exor"))
         .args(["archive", "--help"])

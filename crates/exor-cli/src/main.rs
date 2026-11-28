@@ -20,6 +20,7 @@ const HELP: &str = "ExorSystem CLI alpha — read saved evidence and the live sy
 Usage:\n  exor archive --db PATH [--search TEXT|#ID] [--status STATUS] [--limit N] [--before-id ID]\n\
   exor history --db PATH --session ID [--path TEXT] [--domain DOMAIN] [--kind KIND]\n\
                                     [--limit N] [--before-id ID]\n\n\
+  exor quarantine-summary --db PATH\n\n\
 Status: monitoring, completed, failed\n\
 Domain: file, registry, system\n\
 Kind: created, modified, deleted, renamed, quarantined, restored\n\
@@ -48,6 +49,9 @@ struct Output {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Evidence {
+    QuarantineSummary {
+        rows: Vec<QuarantineCount>,
+    },
     WatchArchive {
         #[serde(flatten)]
         page: WatchArchivePage,
@@ -59,6 +63,12 @@ enum Evidence {
     },
 }
 
+#[derive(Serialize)]
+struct QuarantineCount {
+    status: String,
+    count: i64,
+}
+
 struct Request {
     db: PathBuf,
     limit: usize,
@@ -67,6 +77,7 @@ struct Request {
 }
 
 enum Query {
+    QuarantineSummary,
     Archive {
         search: Option<String>,
         status: Option<SessionStatus>,
@@ -92,6 +103,14 @@ fn read_evidence(request: Request) -> Result<Output, String> {
         ));
     }
     let evidence = match request.query {
+        Query::QuarantineSummary => Evidence::QuarantineSummary {
+            rows: store
+                .quarantine_counts()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .map(|(status, count)| QuarantineCount { status, count })
+                .collect(),
+        },
         Query::Archive { search, status } => Evidence::WatchArchive {
             page: store
                 .watch_archive(
@@ -178,18 +197,25 @@ fn positive_id(options: &mut Options, key: &str) -> Result<Option<i64>, String> 
 
 fn parse(command: &str, mut args: impl Iterator<Item = OsString>) -> Result<Request, String> {
     let (specific, default_limit, max_limit): (&[&str], _, _) = match command {
+        "quarantine-summary" => (&[], 1, 1),
         "archive" => (&["--search", "--status"], 20, 50),
         "history" => (&["--session", "--path", "--domain", "--kind"], 100, 1000),
         _ => {
             return Err(
-                "expected archive, history, programs, leftovers, snapshot, diff or env".into(),
+                "expected archive, history, quarantine-summary, programs, leftovers, snapshot, diff or env".into(),
             );
         }
     };
     let mut options = Options::new();
     while let Some(arg) = args.next() {
-        let key = ["--db", "--limit", "--before-id"]
-            .into_iter()
+        let common: &[&str] = if command == "quarantine-summary" {
+            &["--db"]
+        } else {
+            &["--db", "--limit", "--before-id"]
+        };
+        let key = common
+            .iter()
+            .copied()
             .chain(specific.iter().copied())
             .find(|key| arg == *key)
             .ok_or_else(|| format!("unknown option for {command}"))?;
@@ -213,7 +239,9 @@ fn parse(command: &str, mut args: impl Iterator<Item = OsString>) -> Result<Requ
         ));
     }
     let before_id = positive_id(&mut options, "--before-id")?;
-    let query = if command == "archive" {
+    let query = if command == "quarantine-summary" {
+        Query::QuarantineSummary
+    } else if command == "archive" {
         Query::Archive {
             search: text(&mut options, "--search", 240)?,
             status: option(&mut options, "--status")?,
@@ -254,7 +282,7 @@ fn main() -> ExitCode {
     let help = match name {
         Some("--help" | "-h") => args.peek().is_none(),
         Some(command)
-            if (matches!(command, "archive" | "history")
+            if (matches!(command, "archive" | "history" | "quarantine-summary")
                 || system::COMMANDS.contains(&command))
                 && args
                     .peek()
