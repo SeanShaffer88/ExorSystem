@@ -13,6 +13,9 @@ All notable changes. Format: Keep a Changelog; versions follow SemVer.
 ### Changed
 - Future stable promotion requires a reviewed [native Windows 10/11 sign-off](docs/release-evidence/README.md) bound to every exact candidate package. This gate does not change v0.3.0 or claim a native run.
 
+### Fixed
+- Per-user uninstall commands are refused: only a live machine-wide registry entry can supply an uninstaller, and per-user programs are sent to Windows Settings. Quarantine restore and purge resolve a batch by ID inside the quarantine root and verify its manifest against the database record before touching files; a batch whose manifest is missing or does not match its record is refused, and a failed database record rolls the quarantined files back.
+
 ### Documentation
 - Refresh the README, roadmap, architecture, and release guides. Keep the live-source lab separate from the released desktop, and link static and native evidence separately from the [documentation index](docs/README.md).
 
